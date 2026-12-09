@@ -12,13 +12,13 @@ Structure: static UI in `public/`, serverless API in `api/*.js`, shared logic in
 
 ### 1. Import the project
 
-Push this folder to Git and use **Vercel → Add New Project → Import**, or run `vercel` in this folder. Framework preset: **Other**. `vercel.json` already sets function `maxDuration: 60` and no-store headers on `/api/*`. (On the Hobby plan, function duration is capped lower by Vercel — if NVIDIA replies time out, use a smaller/faster model, e.g. `meta/llama-3.1-8b-instruct`.)
+Push this folder to Git and use **Vercel → Add New Project → Import**, or run `vercel` in this folder. Framework preset: **Other**. `vercel.json` already sets function `maxDuration: 60` and no-store headers on `/api/*`. (On the Hobby plan, function duration is capped lower by Vercel — if NVIDIA replies time out, use a smaller/faster model, e.g. `nvidia/nemotron-3.5-lightning-30b-a3b`. Note: NVIDIA retired the Llama 3.1/3.3 family in Aug 2026; those IDs return HTTP 410. The app's default is a current Nemotron 3 model, thinking disabled; if a stale `NVIDIA_MODEL` returns 410, the app retries once on the current default and says so in the reply note.)
 
 ### 2. Add persistent storage (required for memory on Vercel)
 
 Serverless filesystems are ephemeral, so memory lives in Redis via the Upstash REST protocol (no SDK needed):
 
-1. Vercel dashboard → your project → **Storage → Marketplace → Redis (Upstash)** → create a database and connect it to this project. Vercel injects `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` automatically. (Legacy Vercel KV stores injecting `KV_REST_API_URL` + `KV_REST_API_TOKEN` are also honoured.)
+1. Vercel dashboard → your project → **Storage → Marketplace → Redis (Upstash)** → create a database and connect it to this project **for the Production environment**. Vercel injects `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` automatically (legacy `KV_REST_API_*` names and connection-name-prefixed variants like `DB1_UPSTASH_REDIS_REST_URL` are also recognised). **Then redeploy** — existing deployments do not receive new env vars, so a Redis connected after deploying stays invisible until a new deployment. Confirm in Project Settings → Environment Variables, and via `/api/health` (`storage.env` reports the exact variable names the running deployment sees; values are never exposed).
 2. All chat + structured memory is stored under the single key **`otherhalf:state:v1`**.
 
 Without Redis env vars, functions fall back to per-instance in-memory state and `/api/health` reports `"persistent": false` (the app's **NVIDIA + memory** panel warns you too). Deployments will *appear* to work but memory will vanish between invocations.
@@ -30,7 +30,7 @@ Without Redis env vars, functions fall back to per-instance in-memory state and 
 | Variable | Value |
 |---|---|
 | `NVIDIA_API_KEY` | **Required.** Your key from the NVIDIA API catalog. Server-side only — never sent to the browser. |
-| `NVIDIA_MODEL` | Optional. Default `meta/llama-3.1-70b-instruct`; any model ID on the NVIDIA API works. |
+| `NVIDIA_MODEL` | Optional. Default `nvidia/nemotron-3-ultra-550b-a55b`; any live model ID on the NVIDIA API works. Verify IDs against `GET https://integrate.api.nvidia.com/v1/models` with your key — NVIDIA retires model IDs over time (retired IDs return HTTP 410). |
 
 ### 4. Deploy and verify
 

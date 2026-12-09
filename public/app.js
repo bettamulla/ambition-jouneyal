@@ -71,7 +71,7 @@
   function storageLabel() {
     if (storage.backend === "redis") return "server Redis (key otherhalf:state:v1 — persistent)";
     if (storage.backend === "file") return "server file data/otherhalf.json — persistent (local dev)";
-    if (storage.backend === "memory") return "ephemeral function memory — NOT persistent. Connect Redis in Vercel (Storage → Marketplace) to fix this.";
+    if (storage.backend === "memory") return "ephemeral function memory — NOT persistent. Connect Redis in Vercel (Storage → Marketplace) AND redeploy: existing deployments don't receive new env vars. Check /api/health for the env-var names this deployment sees.";
     return "server — persistent";
   }
   function renderLlmStatus() {

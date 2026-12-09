@@ -11,17 +11,38 @@ test("lib/coach.js shim re-exports the canonical public/coach.js (single source 
 test("request targets the NVIDIA NIM endpoint with Bearer auth and a chat body", () => {
   const req = Nvidia.buildRequest({
     apiKey: "test-key-not-real",
-    model: "meta/llama-3.1-70b-instruct",
+    model: "nvidia/nemotron-3-ultra-550b-a55b",
     messages: [{ role: "user", content: "hello" }]
   });
   assert.equal(req.url, "https://integrate.api.nvidia.com/v1/chat/completions");
   assert.equal(req.options.headers.Authorization, "Bearer test-key-not-real");
   const body = JSON.parse(req.options.body);
-  assert.equal(body.model, "meta/llama-3.1-70b-instruct");
+  assert.equal(body.model, "nvidia/nemotron-3-ultra-550b-a55b");
   assert.equal(body.stream, false);
   assert.deepEqual(body.messages, [{ role: "user", content: "hello" }]);
-  assert.ok(!req.options.body.includes("test-key-not-real") || body.model.includes("llama"));
-  assert.equal(Nvidia.DEFAULT_MODEL, "meta/llama-3.1-70b-instruct");
+  assert.ok(!req.options.body.includes("test-key-not-real") || body.model.includes("nemotron"));
+  // Llama 3.1/3.3 were retired by NVIDIA (HTTP 410); default must be a live Nemotron 3.
+  assert.equal(Nvidia.DEFAULT_MODEL, "nvidia/nemotron-3-ultra-550b-a55b");
+});
+
+test("reasoning (Nemotron 3) models get thinking disabled; other models don't", () => {
+  const nemotron = JSON.parse(Nvidia.buildRequest({
+    apiKey: "k", model: "nvidia/nemotron-3-ultra-550b-a55b", messages: []
+  }).options.body);
+  assert.deepEqual(nemotron.chat_template_kwargs, { enable_thinking: false });
+  const other = JSON.parse(Nvidia.buildRequest({
+    apiKey: "k", model: "some-other/chat-model", messages: []
+  }).options.body);
+  assert.equal(other.chat_template_kwargs, undefined);
+  assert.equal(Nvidia.isReasoningModel("nvidia/nemotron-3.5-lightning-30b-a3b"), true);
+  assert.equal(Nvidia.isReasoningModel("meta/llama-3.3-70b-instruct"), false);
+});
+
+test("parseModelOutput strips <think> blocks from replies", () => {
+  const p = Nvidia.parseModelOutput("<think>hidden reasoning</think>Visible reply.");
+  assert.equal(p.reply, "Visible reply.");
+  const j = Nvidia.parseModelOutput('{"reply":"<think>x</think>JSON reply.","memory_updates":{}}');
+  assert.equal(j.reply, "JSON reply.");
 });
 
 test("system prompt embeds persistent memory and the JSON output contract", () => {

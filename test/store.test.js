@@ -12,18 +12,21 @@ const ENV_KEYS = [
   "KV_REST_API_URL", "KV_REST_API_TOKEN",
   "OTHERHALF_DATA_FILE", "VERCEL", "NVIDIA_API_KEY", "NVIDIA_MODEL"
 ];
+const REDIS_ENV_RE = /(UPSTASH_REDIS_REST|KV_REST_API|REDIS_REST)/;
+function redisEnvKeys() {
+  return Object.keys(process.env).filter((k) => REDIS_ENV_RE.test(k));
+}
 function snapshotEnv() {
   const snap = {};
-  ENV_KEYS.forEach((k) => { snap[k] = process.env[k]; });
+  ENV_KEYS.concat(redisEnvKeys()).forEach((k) => { snap[k] = process.env[k]; });
   return snap;
 }
 function restoreEnv(snap) {
-  ENV_KEYS.forEach((k) => {
-    if (snap[k] === undefined) delete process.env[k]; else process.env[k] = snap[k];
-  });
+  ENV_KEYS.concat(redisEnvKeys()).forEach((k) => delete process.env[k]);
+  Object.keys(snap).forEach((k) => { if (snap[k] !== undefined) process.env[k] = snap[k]; });
 }
 function clearStoreEnv() {
-  ENV_KEYS.forEach((k) => delete process.env[k]);
+  ENV_KEYS.concat(redisEnvKeys()).forEach((k) => delete process.env[k]);
 }
 
 test("backend selection: redis pair wins, then file, then ephemeral memory on Vercel", () => {
@@ -49,6 +52,32 @@ test("backend selection: redis pair wins, then file, then ephemeral memory on Ve
     assert.equal(store.backend(), "redis");
     assert.equal(store._internals.redisPair().url, "https://upstash.example"); // Upstash preferred
     assert.equal(store.storageInfo().key, "otherhalf:state:v1");
+    assert.equal(store.storageInfo().env.urlVar, "UPSTASH_REDIS_REST_URL");
+    assert.equal(store.storageInfo().env.tokenVar, "UPSTASH_REDIS_REST_TOKEN");
+  } finally { restoreEnv(snap); }
+});
+
+test("connection-name-prefixed redis vars are detected; half-pairs are diagnosed, not used", () => {
+  const snap = snapshotEnv();
+  try {
+    clearStoreEnv();
+    process.env.VERCEL = "1";
+    process.env.DB1_KV_REST_API_URL = "https://prefixed.example";
+    process.env.DB1_KV_REST_API_TOKEN = "prefixed-token";
+    assert.equal(store.backend(), "redis");
+    const pair = store._internals.redisPair();
+    assert.equal(pair.url, "https://prefixed.example");
+    assert.equal(pair.urlVar, "DB1_KV_REST_API_URL");
+    assert.equal(pair.tokenVar, "DB1_KV_REST_API_TOKEN");
+    assert.deepEqual(store.storageInfo().env.partialVars, []);
+
+    clearStoreEnv();
+    process.env.VERCEL = "1";
+    process.env.UPSTASH_REDIS_REST_URL = "https://only-url.example"; // token missing
+    assert.equal(store.backend(), "memory");
+    const env = store.storageInfo().env;
+    assert.equal(env.urlVar, null);
+    assert.deepEqual(env.partialVars, ["UPSTASH_REDIS_REST_URL"]);
   } finally { restoreEnv(snap); }
 });
 
