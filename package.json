@@ -1,0 +1,14 @@
+{
+  "name": "other-half",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Other Half — a private, evidence-led chat companion powered by NVIDIA NIM with persistent server-side memory. Static UI in public/, serverless API in api/.",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "test": "node --test test/"
+  }
+}
